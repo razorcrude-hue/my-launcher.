@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' version '8.10.1' }
+
+android {
+    namespace 'com.razor.launcher'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.razor.launcher'
+        minSdk 36
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+}
