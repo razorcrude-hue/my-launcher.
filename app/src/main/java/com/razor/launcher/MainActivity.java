@@ -8,6 +8,9 @@ import android.view.MotionEvent;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import java.net.DatagramPacket;
@@ -123,6 +126,14 @@ public class MainActivity extends Activity {
         page.setGravity(Gravity.NO_GRAVITY);
         page.addView(label("Servers", 30, Color.WHITE));
         page.addView(label("Tap to copy address. Hold to remove.", 13, GREY));
+        TextView open = label("Open SAMP Mobile", 16, Color.WHITE);
+        open.setGravity(Gravity.CENTER);
+        open.setBackground(gradient(27));
+        bouncy(open);
+        open.setOnClickListener(v -> openGame());
+        LinearLayout.LayoutParams top = new LinearLayout.LayoutParams(-1, dp(54));
+        top.setMargins(0, dp(14), 0, dp(4));
+        page.addView(open, top);
         for (String address : prefs.getString("servers", "").split("\n"))
             if (!address.isEmpty()) server(address);
         EditText input = new EditText(this);
@@ -150,6 +161,19 @@ public class MainActivity extends Activity {
             show("Play");
         });
         page.addView(add, new LinearLayout.LayoutParams(-1, dp(54)));
+    }
+
+    // Finds the installed game app by its name and starts it
+    void openGame() {
+        PackageManager pm = getPackageManager();
+        Intent all = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo app : pm.queryIntentActivities(all, 0)) {
+            if (app.loadLabel(pm).toString().equalsIgnoreCase("SAMP Mobile")) {
+                startActivity(pm.getLaunchIntentForPackage(app.activityInfo.packageName));
+                return;
+            }
+        }
+        Toast.makeText(this, "SAMP Mobile is not installed", Toast.LENGTH_SHORT).show();
     }
 
     void server(String address) {
