@@ -8,6 +8,13 @@ import android.view.MotionEvent;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -113,10 +120,91 @@ public class MainActivity extends Activity {
     }
 
     void play() {
-        page.setGravity(Gravity.CENTER);
-        TextView t = label("No game connected yet", 20, Color.WHITE);
-        t.setGravity(Gravity.CENTER);
-        page.addView(t);
+        page.setGravity(Gravity.NO_GRAVITY);
+        page.addView(label("Servers", 30, Color.WHITE));
+        page.addView(label("Tap to copy address. Hold to remove.", 13, GREY));
+        for (String address : prefs.getString("servers", "").split("\n"))
+            if (!address.isEmpty()) server(address);
+        EditText input = new EditText(this);
+        input.setHint("address:port");
+        input.setSingleLine(true);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(GREY);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setPadding(dp(16), 0, dp(16), 0);
+        input.setBackground(round(CARD, 18));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(54));
+        lp.setMargins(0, dp(18), 0, dp(10));
+        page.addView(input, lp);
+        TextView add = label("+  Add Server", 16, Color.WHITE);
+        add.setGravity(Gravity.CENTER);
+        add.setBackground(gradient(27));
+        bouncy(add);
+        add.setOnClickListener(v -> {
+            String address = input.getText().toString().trim();
+            if (!address.matches("[A-Za-z0-9.-]+:[0-9]{1,5}")) {
+                input.setError("Use address:port");
+                return;
+            }
+            prefs.edit().putString("servers", prefs.getString("servers", "") + address + "\n").apply();
+            show("Play");
+        });
+        page.addView(add, new LinearLayout.LayoutParams(-1, dp(54)));
+    }
+
+    void server(String address) {
+        LinearLayout c = column();
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(round(CARD, 22));
+        TextView title = label("Loading...", 17, Color.WHITE);
+        TextView info = label(address, 13, GREY);
+        c.addView(title);
+        c.addView(info);
+        bouncy(c);
+        c.setOnClickListener(v -> {
+            getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("server", address));
+            Toast.makeText(this, "Address copied", Toast.LENGTH_SHORT).show();
+        });
+        c.setOnLongClickListener(v -> {
+            String list = "\n" + prefs.getString("servers", "");
+            list = list.replaceFirst(java.util.regex.Pattern.quote("\n" + address + "\n"), "\n");
+            prefs.edit().putString("servers", list.substring(1)).apply();
+            show("Play");
+            return true;
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(12), 0, 0);
+        page.addView(c, lp);
+        new Thread(() -> query(address, title, info)).start();
+    }
+
+    // Asks a SA-MP server for its name and player count
+    void query(String address, TextView title, TextView info) {
+        try (DatagramSocket socket = new DatagramSocket()) {
+            String[] parts = address.split(":");
+            InetAddress ip = InetAddress.getByName(parts[0]);
+            int port = Integer.parseInt(parts[1]);
+            ByteBuffer out = ByteBuffer.allocate(11).order(ByteOrder.LITTLE_ENDIAN);
+            out.put("SAMP".getBytes()).put(ip.getAddress()).putShort((short) port).put((byte) 'i');
+            socket.setSoTimeout(3000);
+            socket.send(new DatagramPacket(out.array(), 11, ip, port));
+            DatagramPacket reply = new DatagramPacket(new byte[2048], 2048);
+            socket.receive(reply);
+            ByteBuffer in = ByteBuffer.wrap(reply.getData(), 11, reply.getLength() - 11)
+                    .order(ByteOrder.LITTLE_ENDIAN);
+            in.get();
+            int players = in.getShort() & 0xFFFF, max = in.getShort() & 0xFFFF;
+            byte[] name = new byte[Math.min(in.getInt(), in.remaining())];
+            in.get(name);
+            String host = new String(name, "windows-1252");
+            runOnUiThread(() -> {
+                title.setText(host);
+                info.setText(address + "\nPlayers: " + players + " / " + max);
+            });
+        } catch (Exception e) {
+            runOnUiThread(() -> title.setText("No response"));
+        }
     }
 
     void settings() {
